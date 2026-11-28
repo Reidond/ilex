@@ -208,10 +208,19 @@ fn send(shared: &Shared, event: Event) -> Result<()> {
 /// A person types into a field of the page that is shown: the field's own
 /// change reaches the flow.
 fn type_into(shared: &Shared, shot: &str, field: &'static str, text: &str) -> Result<()> {
-    let text = text.to_owned();
-    let (before, _) = shared.current("typed");
-    shared.post(move |installer| installer.ask_window("type", field, &text))?;
-    let typed = shared.wait_for("typed", before)?;
+    let mut typed = String::new();
+    // The page row may be a moment behind the flow (its field is not there
+    // yet): ask again a few times before calling it a failure.
+    for _ in 0..6 {
+        let text = text.to_owned();
+        let (before, _) = shared.current("typed");
+        shared.post(move |installer| installer.ask_window("type", field, &text))?;
+        typed = shared.wait_for("typed", before)?;
+        if typed == "ok" {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(400));
+    }
     if typed != "ok" {
         bail!("{shot}: typing into {field}: {typed}");
     }
