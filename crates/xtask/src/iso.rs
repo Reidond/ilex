@@ -408,6 +408,7 @@ pub fn build(ws: &Workspace, spec: &Build) -> Result<PathBuf> {
 
     // image-builder puts the ISO in a subdirectory; the release wants it flat.
     let built = find_iso(&build_dir)?;
+    check_labels(&built, &work)?;
     let iso = out_dir.join(format!("{}.iso", edition.asset));
     if built != iso {
         fs::rename(&built, &iso).with_context(|| format!("moving {}", built.display()))?;
@@ -435,6 +436,115 @@ pub fn build(ws: &Workspace, spec: &Build) -> Result<PathBuf> {
         );
     }
     Ok(iso)
+}
+
+/// What the live root's labels must be, by path in the squashfs: the files an
+/// unlabelled root cannot boot or install without, each with the type
+/// Fedora's policy and `ilex-installer.cil` give it. PID 1's `systemd` and the
+/// account database are what the boot stops at ("Failed to allocate manager
+/// object: Permission denied" when they are `default_t`); the helper and `bootc`
+/// are what the installation runs as `install_t`; the interface is the page.
+const LIVE_LABELS: &[(&str, &str)] = &[
+    ("usr/lib/systemd/systemd", "init_exec_t"),
+    ("etc/passwd", "passwd_file_t"),
+    ("usr/bin/bootc", "install_exec_t"),
+    ("usr/libexec/ilex-installer/ilex-installerd", "install_exec_t"),
+    ("usr/bin/ilex-installer", "bin_t"),
+];
+
+/// Fail the build when the ISO's live root lacks the SELinux labels it boots
+/// with (see `installer/next/osbuild-selinux`): an ISO whose files are
+/// `default_t` or unlabelled stops at PID 1 under enforcing SELinux, and
+/// nothing before the boot trials says so. Reads the labels of [`LIVE_LABELS`]
+/// out of the finished ISO's squashfs (`xorriso` extracts it, `unsquashfs`
+/// unpacks those few files with their `security.selinux` attribute, which only
+/// root can write, and `getfattr` reads it back): it takes a few seconds and
+/// does not depend on the build's own stages.
+fn check_labels(iso: &Path, work: &Path) -> Result<()> {
+    for tool in ["xorriso", "unsquashfs", "getfattr"] {
+        cmd::require(tool).context(
+            "checking the live root's SELinux labels (dnf install xorriso squashfs-tools attr)",
+        )?;
+    }
+    anyhow::ensure!(
+        cmd::output(Command::new("id").arg("-u"))? == "0",
+        "reading the live root's SELinux labels needs root (unsquashfs can only write \
+         security.selinux as root): run ilexctl iso as root"
+    );
+    let scratch = work.join("labels");
+    if scratch.exists() {
+        fs::remove_dir_all(&scratch)?;
+    }
+    fs::create_dir_all(&scratch)?;
+    let found = live_labels(iso, &scratch);
+    // Only what the check made: the ISO and the work directory stay.
+    let _ = fs::remove_dir_all(&scratch);
+    let found = found?;
+
+    let mut wrong = Vec::new();
+    for ((path, want), have) in LIVE_LABELS.iter().zip(&found) {
+        if have.as_deref() != Some(*want) {
+            wrong.push(format!(
+                "  /{path}: {} (expected {want})",
+                have.as_deref().unwrap_or("no security.selinux label")
+            ));
+        }
+    }
+    if !wrong.is_empty() {
+        bail!(
+            "the live root of {} is not labelled: it would not boot under enforcing SELinux\n{}\n\
+             look for \"conflicting specifications\" lines of setfiles in the build log and read \
+             installer/next/osbuild-selinux",
+            iso.display(),
+            wrong.join("\n")
+        );
+    }
+    eprintln!(
+        "ilexctl: the live root of {} is labelled ({} files checked)",
+        iso.display(),
+        LIVE_LABELS.len()
+    );
+    Ok(())
+}
+
+/// The SELinux type of each of [`LIVE_LABELS`]' files in the ISO's squashfs,
+/// in that order; `None` for a file with no label.
+fn live_labels(iso: &Path, scratch: &Path) -> Result<Vec<Option<String>>> {
+    let image = scratch.join("squashfs.img");
+    let root = scratch.join("root");
+    cmd::run(
+        Command::new("xorriso")
+            .args(["-osirrox", "on", "-indev"])
+            .arg(iso)
+            .args(["-extract", "/LiveOS/squashfs.img"])
+            .arg(&image),
+    )?;
+    cmd::run(
+        Command::new("unsquashfs")
+            .args(["-no-progress", "-d"])
+            .arg(&root)
+            .args(["-xattrs-include", "^security\\.selinux$"])
+            .arg(&image)
+            .args(LIVE_LABELS.iter().map(|(path, _)| path)),
+    )?;
+    LIVE_LABELS
+        .iter()
+        .map(|(path, _)| {
+            let out = Command::new("getfattr")
+                .args(["-h", "--only-values", "-n", "security.selinux"])
+                .arg(root.join(path))
+                .stdin(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .output()
+                .context("running getfattr")?;
+            // `system_u:object_r:init_exec_t:s0`, maybe with a trailing NUL.
+            Ok(out.status.success().then(|| {
+                let value = String::from_utf8_lossy(&out.stdout);
+                let value = value.trim_matches(|c: char| c == '\0' || c.is_whitespace());
+                value.split(':').nth(2).unwrap_or(value).to_string()
+            }))
+        })
+        .collect()
 }
 
 /// The ten largest installed packages of the live image, for reports.

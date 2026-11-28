@@ -21,6 +21,22 @@ enforcing and generic-iso gives it neither labels nor the mode:
    up in the build log). Right after the deployment it would leave those files
    unlabelled, and an ISO built that way boots with `unlabeled_t` files and
    denials nothing here would catch.
+
+   `/sysroot` is left out of the labelling (`exclude_paths`, as image-builder's
+   own stage for the build root leaves it out). The deployment's files are
+   hardlinks of the objects of the ostree repository below `/sysroot/ostree`,
+   and `setfiles` gives a hardlinked inode the label of whichever of its paths
+   it meets first, with only a "conflicting specifications" line on standard
+   error for the others. The repository has no file context of its own, so when
+   `/sysroot` comes before `/usr` in the walk, every file of the system keeps
+   `default_t` (`systemd` included: PID 1 stops at "Failed to allocate manager
+   object: Permission denied" and the ISO never reaches a page). The walk is the
+   order the filesystem under the osbuild tree lists the tree's root, which on
+   ext4 follows a hash seed made at mkfs: a build host where `/usr` came first
+   gave correct labels, the CI runner's did not. Left out, the repository
+   cannot be met first, and the files carry the labels of their `/usr` and
+   `/etc` paths. `ilexctl iso` reads the labels of a few files back out of the
+   finished ISO (`check_labels` in `crates/xtask/src/iso.rs`).
 2. `enforcing=0` is in the kernel options both GRUB stages get (image-builder's
    default for a generic ISO). It is removed from them; the policy's own
    `SELINUX=enforcing` (`/etc/selinux/config`) then decides, and a person at
@@ -40,6 +56,8 @@ OSBUILD = "/usr/bin/osbuild"
 # Where fedora-bootc keeps the compiled policy's file contexts, relative to
 # the tree the stage labels.
 FILE_CONTEXTS = "etc/selinux/targeted/contexts/files/file_contexts"
+# The ostree repository the deployment's files are hardlinked from; see 1.
+EXCLUDED = ["/sysroot"]
 KERNEL_STAGES = ("org.osbuild.grub2.iso", "org.osbuild.grub2.iso.legacy")
 
 
@@ -61,14 +79,19 @@ def transform(manifest):
         fail("os-tree already has a selinux stage: image-builder changed, review this wrapper")
     # Every file of the tree, once everything is in it: last, so a stage that
     # follows the deployment (image-builder may add one) cannot leave a file
-    # unlabelled. Nothing is excluded: the squashfs is the whole of it.
+    # unlabelled. Only the repository the files are hardlinked from is left out.
     after = [s.get("type") for s in stages[deployed[0] + 1 :]]
     if after:
         print(
             f"osbuild-selinux: os-tree has stages after the deployment, labelled by the last one: {after}",
             file=sys.stderr,
         )
-    stages.append({"type": "org.osbuild.selinux", "options": {"file_contexts": FILE_CONTEXTS}})
+    stages.append(
+        {
+            "type": "org.osbuild.selinux",
+            "options": {"file_contexts": FILE_CONTEXTS, "exclude_paths": EXCLUDED},
+        }
+    )
 
     removed = 0
     for pipeline in manifest["pipelines"]:

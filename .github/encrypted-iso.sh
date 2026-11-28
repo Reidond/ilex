@@ -21,7 +21,7 @@ sudo -n podman run --rm --privileged --security-opt label=disable \
     -v "$root/state:/mnt/ilex-state" \
     -e ILEX_STATE_DIR=/mnt/ilex-state -e TMPDIR=/mnt/ilex-state/tmp \
     quay.io/fedora/fedora:45 bash -euc '
-        dnf -y install git cargo gcc podman skopeo image-builder
+        dnf -y install git cargo gcc podman skopeo xorriso squashfs-tools attr image-builder
         git config --global --add safe.directory /src
         cargo ilexctl iso --edition gnome --output-dir /mnt/ilex-state/iso
     '

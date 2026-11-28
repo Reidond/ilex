@@ -1169,7 +1169,7 @@ jobs:
               -v /mnt/ilex/state:/mnt/ilex-state \
               -e ILEX_STATE_DIR=/mnt/ilex-state -e TMPDIR=/mnt/ilex-state/tmp \
               quay.io/fedora/fedora:45 bash -euxc '
-                dnf -y install git cargo gcc podman skopeo
+                dnf -y install git cargo gcc podman skopeo xorriso squashfs-tools attr
                 dnf -y install image-builder
                 image-builder version
                 git config --global --add safe.directory /src
@@ -1278,7 +1278,7 @@ jobs:
               -v /mnt/ilex/state:/mnt/ilex-state \
               -e ILEX_STATE_DIR=/mnt/ilex-state -e TMPDIR=/mnt/ilex-state/tmp \
               quay.io/fedora/fedora:45 bash -euxc '
-                dnf -y install git cargo gcc podman skopeo
+                dnf -y install git cargo gcc podman skopeo xorriso squashfs-tools attr
                 dnf -y install image-builder
                 image-builder version
                 git config --global --add safe.directory /src
