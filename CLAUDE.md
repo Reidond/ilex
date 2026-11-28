@@ -5814,7 +5814,7 @@ the erase on the review page.
     exactly `wifi.scan`, `settings.modify.system` and `network-control` of
     NetworkManager (the surface check of `iso::next_boot` lists them). The ISO
     adds Intel's Wi-Fi firmware (`iwlwifi-{dvm,mld,mvm}-firmware`, about 100 MB):
-    fedora-bootc has the other vendors'. `--simulate` scenarios `offline`,
+    fedora-bootc has the other vendors'. Measured 2026-11-28 with them: ilex Glabra 1.51 GiB, ilex Kingiana 1.62 GiB (limit 2 GiB). `--simulate` scenarios `offline`,
     `no-wifi`, `wifi-wrong` and `wifi-slow` draw the 10 `network-*` shots of
     both editions. `iso::next_network` takes the VM's NIC link down over QMP
     (`set_link`) before Continue: the network page appears (not the machine
