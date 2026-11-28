@@ -117,10 +117,7 @@ impl Flow {
 
     /// The welcome page's Continue is waiting for the look, or Refresh is.
     pub fn network_pending(&self) -> bool {
-        matches!(
-            self.net.in_flight,
-            Some((_, Kind::Advance | Kind::Refresh))
-        )
+        matches!(self.net.in_flight, Some((_, Kind::Advance | Kind::Refresh)))
     }
 
     /// Continue on the welcome page is waiting for the look at the network.
@@ -176,7 +173,11 @@ impl Flow {
         self.net.in_flight = None;
         // A poll says so only when something changed (every three seconds
         // would fill the console).
-        if kind != Kind::Poll || result.as_ref().map_or(true, |s| self.net.state.as_ref() != Some(s)) {
+        if kind != Kind::Poll
+            || result
+                .as_ref()
+                .map_or(true, |s| self.net.state.as_ref() != Some(s))
+        {
             self.say(markers::network(&result));
         }
         match (kind, result) {
@@ -281,9 +282,7 @@ impl Flow {
     /// The Wi-Fi password field changed.
     pub fn set_network_password(&mut self, password: Secret) {
         // (A field the interface cleared after a wipe says the same again.)
-        if self.page != PageId::Network
-            || self.joining().is_some()
-            || password == self.net.password
+        if self.page != PageId::Network || self.joining().is_some() || password == self.net.password
         {
             return;
         }

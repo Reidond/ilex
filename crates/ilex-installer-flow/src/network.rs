@@ -177,11 +177,13 @@ fn fields(line: &str) -> Vec<String> {
 fn registry_answers() -> bool {
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let answers = format!("{REGISTRY_HOST}:443")
-            .to_socket_addrs()
-            .is_ok_and(|mut addresses| {
-                addresses.any(|a| TcpStream::connect_timeout(&a, Duration::from_secs(4)).is_ok())
-            });
+        let answers =
+            format!("{REGISTRY_HOST}:443")
+                .to_socket_addrs()
+                .is_ok_and(|mut addresses| {
+                    addresses
+                        .any(|a| TcpStream::connect_timeout(&a, Duration::from_secs(4)).is_ok())
+                });
         let _ = sender.send(answers);
     });
     receiver
