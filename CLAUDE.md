@@ -2595,7 +2595,9 @@ ilexctl iso --check-registry     # does every offered composition and its signat
 
 - **Build.** `installer/next/Containerfile` is `fedora-bootc:45` plus one edition's
   compositor and interface; the same `image-builder … generic-iso` path turns it
-  into the ISO (`installer/next/osbuild-selinux` labels the live root). The ISO and
+  into the ISO (`installer/next/osbuild-selinux` labels the live root, and the
+  build reads five labels back out of the finished ISO, failing when the root is
+  not labelled: see "SELinux" below). The ISO and
   asset names come from the edition's `display-name` in
   `installer/next/editions.toml` (`ilex Glabra` → `ilex-glabra-installer`); the
   identifier (`gnome`, `kde`) stays the internal name. Each edition builds in its
@@ -2620,7 +2622,8 @@ ilexctl iso --check-registry     # does every offered composition and its signat
   the catalogue alone do not.
 - **CI.** The `iso` job builds both ISOs in a rootful, privileged Fedora 45
   container (after unloading Ubuntu's `bwrap-userns-restrict` AppArmor profile, which
-  denies osbuild's bubblewrap sandbox) and uploads them as the `installer-iso`
+  denies osbuild's bubblewrap sandbox; the container installs `xorriso`,
+  `squashfs-tools` and `attr` for the label check) and uploads them as the `installer-iso`
   artifact (the alias is made from Glabra's file at release time). A branch run
   stops there. On main, `installer-release` waits for `build`, `upgrade`, `publish`
   and the `other-roots` calls to settle (a failed `base` does not block the release;
@@ -3118,9 +3121,10 @@ change: no Windows host was available.
   is therefore the `osbuild` image-builder runs for this ISO: it reads the
   manifest image-builder pipes in, appends an `org.osbuild.selinux` stage as the
   last stage of `os-tree` (`file_contexts` of the image's own policy,
-  `etc/selinux/targeted/contexts/files/file_contexts`, the whole tree: a stage
-  image-builder may add after the deployment cannot leave files unlabelled, and
-  the wrapper names such stages on standard error), removes
+  `etc/selinux/targeted/contexts/files/file_contexts`, the whole tree but
+  `/sysroot`: a stage image-builder may add after the deployment cannot leave
+  files unlabelled, and the wrapper names such stages on standard error),
+  removes
   `enforcing=0` from the two GRUB stages, and hands the result to `osbuild` as
   its standard input (an anonymous `memfd`) with the same `--checkpoint build
   --checkpoint os-tree` the earlier checkpoint-only wrapper passed. A manifest that is
@@ -3134,6 +3138,31 @@ change: no Windows host was available.
   own wrapper. The squashfs now carries the labels (`/usr/bin/bootc` is
   `install_exec_t`, `/usr/lib/systemd/systemd` `init_exec_t`, `/etc/passwd`
   `passwd_file_t`).
+  **Why `/sysroot` is left out of the labelling, and the check of the ISO.**
+  The deployment's files are hardlinks of the objects of the ostree repository
+  below `/sysroot/ostree`. `setfiles` gives a hardlinked inode the label of
+  whichever of its paths it walks first and only prints "conflicting
+  specifications" for the others; the repository has no file context, so when
+  `/sysroot` was walked before `/usr` every file of the live root kept
+  `default_t`, `systemd` included, and PID 1 stopped at `Failed to allocate
+  manager object: Permission denied` (the first main runs that released the live
+  ISOs failed that way in `installer-release`, on ISOs the CI runner built; the
+  same build on Boat was labelled). The walk follows the readdir order of the
+  osbuild tree's root, which on ext4 is a hash order under a seed chosen at
+  mkfs: about a third of new filesystems list `sysroot` before `usr`. With
+  `/sysroot` excluded (`exclude_paths`, as image-builder does for its own
+  build-root stage) the order is immaterial: the objects carry the labels of
+  their `/usr` and `/etc` paths and only the repository's own directories stay
+  unlabelled. `ilexctl iso` reads five labels back out of the finished ISO
+  before it moves it to the output directory (`usr/lib/systemd/systemd`
+  `init_exec_t`, `etc/passwd` `passwd_file_t`, `usr/bin/bootc` and the helper
+  `usr/libexec/ilex-installer/ilex-installerd` `install_exec_t`,
+  `usr/bin/ilex-installer` `bin_t`) and fails the build, naming each file and
+  its type, when one differs. `xorriso` extracts `LiveOS/squashfs.img`,
+  `unsquashfs` unpacks those files with their `security.selinux` attribute and
+  `getfattr` reads it: it takes a few seconds, needs root (only root can write
+  that attribute) and the packages `xorriso squashfs-tools attr`, which the CI
+  containers of `iso`, `installer-next` and the encrypted gates install.
   **The policy module** is `installer/next/rootfs/usr/share/selinux/packages/ilex-installer.cil`,
   installed by `semodule -n -i` in the Containerfile like the OS image's
   `ilex-homed.cil`. Its rules are the answer to denials the trials recorded and

@@ -448,7 +448,10 @@ const LIVE_LABELS: &[(&str, &str)] = &[
     ("usr/lib/systemd/systemd", "init_exec_t"),
     ("etc/passwd", "passwd_file_t"),
     ("usr/bin/bootc", "install_exec_t"),
-    ("usr/libexec/ilex-installer/ilex-installerd", "install_exec_t"),
+    (
+        "usr/libexec/ilex-installer/ilex-installerd",
+        "install_exec_t",
+    ),
     ("usr/bin/ilex-installer", "bin_t"),
 ];
 
