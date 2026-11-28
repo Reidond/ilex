@@ -968,7 +968,9 @@ impl Backend for Simulated {
             _ => false,
         };
         if self.modifiers.wifi_wrong || !fits {
-            return Err(ClientError::Other("the network refused the password".into()));
+            return Err(ClientError::Other(
+                "the network refused the password".into(),
+            ));
         }
         self.session().joined = Some(ssid.to_owned());
         Ok(())

@@ -44,7 +44,10 @@ pub fn network_status(state: &NetworkState) -> String {
     let host = crate::network::REGISTRY_HOST;
     if state.online {
         return match state.joined() {
-            Some(joined) => format!("Connected to {}. The image registry can be reached.", joined.ssid),
+            Some(joined) => format!(
+                "Connected to {}. The image registry can be reached.",
+                joined.ssid
+            ),
             None => "Connected. The image registry can be reached.".to_owned(),
         };
     }

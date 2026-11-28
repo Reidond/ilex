@@ -7,8 +7,8 @@ use crate::account::{self, Check};
 use crate::backend::Backend;
 use crate::events::Event;
 use crate::flow::{
-    Control, Flow, KeyboardStatus, NetworkAction, LogSave, MarkerConfig, PageId, Phase, PlanCheck, ProbeState,
-    ProblemIcon, ProblemKind, ReviewBody, Step, usable_disks,
+    Control, Flow, KeyboardStatus, LogSave, MarkerConfig, NetworkAction, PageId, Phase, PlanCheck,
+    ProbeState, ProblemIcon, ProblemKind, ReviewBody, Step, usable_disks,
 };
 use crate::keyboard::{self, Layouts, Sources};
 use crate::language;
@@ -1686,7 +1686,10 @@ fn carry_out(flow: &mut Flow, sim: &Simulated, step: Step) -> Result<Step> {
                     password,
                 },
             ..
-        } => flow.join_finished(generation, sim.join_wifi(&ssid, security, password.as_ref())),
+        } => flow.join_finished(
+            generation,
+            sim.join_wifi(&ssid, security, password.as_ref()),
+        ),
         other => other,
     })
 }
@@ -2149,8 +2152,13 @@ fn network_page() -> Result<()> {
     );
     let refresh = flow.refresh_network();
     ensure!(
-        matches!(&refresh, Step::RunNetwork { action: NetworkAction::Look { rescan: true }, .. })
-            && flow.network_pending()
+        matches!(
+            &refresh,
+            Step::RunNetwork {
+                action: NetworkAction::Look { rescan: true },
+                ..
+            }
+        ) && flow.network_pending()
             && !flow.view().network.refresh.enabled
             && flow.network_finished(1, sim.network(false)) == Step::Stay,
         "refresh: {refresh:?}"
@@ -2171,13 +2179,19 @@ fn network_page() -> Result<()> {
     let view = flow.view().network;
     ensure!(
         view.selected == "Holly House"
-            && view.password.as_ref().is_some_and(|f| f.label == NETWORK_PASSWORD)
+            && view
+                .password
+                .as_ref()
+                .is_some_and(|f| f.label == NETWORK_PASSWORD)
             && !view.connect.enabled
             && flow.connect_network() == Step::Stay,
         "choosing a secured network: {view:?}"
     );
     flow.set_network_password(Secret::new("holly"));
-    ensure!(!flow.can_connect(), "a five character password was accepted");
+    ensure!(
+        !flow.can_connect(),
+        "a five character password was accepted"
+    );
     flow.set_network_password(Secret::new("holly and ivy"));
     ensure!(
         flow.can_connect() && flow.view().network.connect.enabled,
@@ -2199,7 +2213,9 @@ fn network_page() -> Result<()> {
         bail!("Connect does not join: {join:?}");
     };
     ensure!(
-        ssid == "Holly House" && password.expose() == "holly and ivy" && flow.network_word() == "joining",
+        ssid == "Holly House"
+            && password.expose() == "holly and ivy"
+            && flow.network_word() == "joining",
         "the join request"
     );
     let view = flow.view().network;
@@ -2219,13 +2235,20 @@ fn network_page() -> Result<()> {
     // An answer for another request is ignored; the right one wipes the
     // password and looks again.
     ensure!(
-        flow.join_finished(generation + 1, Ok(())) == Step::Stay && flow.network_word() == "joining",
+        flow.join_finished(generation + 1, Ok(())) == Step::Stay
+            && flow.network_word() == "joining",
         "a stale answer to a join counted"
     );
     let look = carry_out(&mut flow, &sim, join.clone())?;
     ensure!(
-        matches!(&look, Step::RunNetwork { delay_ms: 0, action: NetworkAction::Look { .. }, .. })
-            && flow.secrets_wiped() == wiped + 1
+        matches!(
+            &look,
+            Step::RunNetwork {
+                delay_ms: 0,
+                action: NetworkAction::Look { .. },
+                ..
+            }
+        ) && flow.secrets_wiped() == wiped + 1
             && flow.view().network.wiped == wiped + 1,
         "the password was not wiped after the join: {look:?}"
     );
@@ -2276,7 +2299,8 @@ fn network_page() -> Result<()> {
         matches!(look, Step::RunNetwork { .. })
             && flow.network_word() == "failed"
             && view.status.error
-            && view.status.text == "Could not connect to Ilex 5G. Check the password and try again."
+            && view.status.text
+                == "Could not connect to Ilex 5G. Check the password and try again."
             && !flow.can_continue()
             && view.editable
             && !view.connect.enabled,
@@ -2301,12 +2325,20 @@ fn network_page() -> Result<()> {
     flow.select_network("Guest");
     let view = flow.view().network;
     ensure!(
-        view.password.is_none() && flow.can_connect() && view.networks[1].subtitle == "Open, good signal",
+        view.password.is_none()
+            && flow.can_connect()
+            && view.networks[1].subtitle == "Open, good signal",
         "an open network: {view:?}"
     );
     let join = flow.connect_network();
     ensure!(
-        matches!(&join, Step::RunNetwork { action: NetworkAction::Join { password: None, .. }, .. }),
+        matches!(
+            &join,
+            Step::RunNetwork {
+                action: NetworkAction::Join { password: None, .. },
+                ..
+            }
+        ),
         "an open network was joined with a password: {join:?}"
     );
     let (mut flow, sim) = on("generic+no-wifi")?;

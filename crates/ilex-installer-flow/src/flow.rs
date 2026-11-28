@@ -114,11 +114,11 @@ use std::collections::BTreeSet;
 mod installation;
 mod network;
 
-pub use network::NetworkAction;
 pub use installation::{
     Control, DoneView, InstallingView, LogChoice, LogSave, Phase, ProblemIcon, ProblemKind,
     ProblemView, RecoveryView, ReviewBody, ReviewPage, SkipView, TypedKey,
 };
+pub use network::NetworkAction;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PageId {

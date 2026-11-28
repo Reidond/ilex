@@ -25,11 +25,11 @@ use relm4::gtk::glib::translate::ToGlibPtr;
 use relm4::gtk::{self, glib};
 use relm4::prelude::*;
 
-use super::network::NetworkPage;
 use super::install::{
     DiskPage, DonePage, InstallingPage, LogDialog, ProblemPage, RecoveryPage, ReviewPage,
     confirmation,
 };
+use super::network::NetworkPage;
 use super::profile::ProfilePage;
 use crate::serial;
 

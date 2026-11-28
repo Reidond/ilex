@@ -16,9 +16,9 @@ use ilex_installer_model::state::State;
 
 use crate::backend::Backend;
 use crate::flow::{Flow, NetworkAction, Step};
-use crate::network::NetworkState;
 use crate::keyboard::SessionKeyboard;
 use crate::messages::ClientError;
+use crate::network::NetworkState;
 use crate::secret::Secret;
 
 /// What a worker brings back. (A plan is large and an answer is moved once, so
