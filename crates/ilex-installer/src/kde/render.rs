@@ -434,12 +434,21 @@ fn shoot(shared: &Shared, layouts: &Layouts, directory: &Path, dark: bool) -> Re
             at_end,
         )?;
         let pending = directory.join(format!("{}-{scheme}-pending.png", shot.name));
-        let (before, _) = shared.current("grab");
-        let path = pending.to_string_lossy().into_owned();
-        shared.post(move |installer| installer.grab_to(&path))?;
-        let grabbed = shared.wait_for("grab", before)?;
-        if grabbed != "ok" {
-            bail!("{}: drawing the page: {grabbed}", shot.name);
+        // A frame that was not painted yet comes out as an empty window (a few
+        // KiB of one colour): look again, a little later, before giving up.
+        for attempt in 0..4 {
+            let (before, _) = shared.current("grab");
+            let path = pending.to_string_lossy().into_owned();
+            shared.post(move |installer| installer.grab_to(&path))?;
+            let grabbed = shared.wait_for("grab", before)?;
+            if grabbed != "ok" {
+                bail!("{}: drawing the page: {grabbed}", shot.name);
+            }
+            let size = std::fs::metadata(&pending).map_or(0, |m| m.len());
+            if size > 8 * 1024 || attempt == 3 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(500));
         }
         scale = *lock(&shared.scale);
         let named = directory.join(format!("{}-{scheme}-{scale}x.png", shot.name));
