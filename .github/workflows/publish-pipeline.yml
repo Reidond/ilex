@@ -1482,6 +1482,14 @@ jobs:
           ILEX_ISO_DIGEST_KDE: ${{ steps.target-kde.outputs.digest }}
         run: |
           (cd "$ISO_DIR" && sha256sum --check ilex-kingiana-installer.iso.sha256)
+          # This trial starts swtpm. Ubuntu's swtpm profile permits libvirt
+          # sockets, not the private ilex-vm runtime paths; unload that one
+          # profile on this disposable runner, as security-tier.sh does.
+          if [ -f /etc/apparmor.d/usr.bin.swtpm ] \
+              && sudo grep -qE '^(swtpm|/usr/bin/swtpm) ' /sys/kernel/security/apparmor/profiles; then
+            echo 'CI: unloading the swtpm AppArmor profile for private ilex-vm sockets'
+            sudo apparmor_parser -R /etc/apparmor.d/usr.bin.swtpm
+          fi
           sg libvirt -c 'cargo ilexctl test iso::next_kde_security -- --exact --test-threads 1'
 
       - name: Keep installer test evidence
